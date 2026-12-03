@@ -13,6 +13,7 @@ from pyrogram.errors import MessageNotModified, MessageTooLong
 from plugins.Dreamxfutures.Imdbposter import get_movie_detailsx
 from info import ADMINS, MOVIE_UPDATE_CHANNEL, ABOVE_PREVIEW
 from utils import temp
+from plugins.tmdb_artwork import create_tmdb_artwork
 
 #code is created by @bharath_boy for public use so atleast don't remove credits
 logger = logging.getLogger(__name__)
@@ -158,7 +159,7 @@ async def start_post_session(client: Client, message: Message, user_id: int, mov
 
     post_sessions[user_id] = {
         "movie_name": movie_name, "caption": None, "buttons": [],
-        "photo_mode": False,
+        "photo_mode": True,
         "use_landscape": True if movie_details.get("backdrop_url") else False,
         "custom_languages": [], "custom_resolutions": [], "custom_otts": [],
         "last_preview_message_id": None, "original_message_id": message.id,
@@ -218,6 +219,17 @@ async def _build_final_post_content(session: dict, session_id: int):
 
     return final_caption, keyboard, poster_to_use
 
+async def _get_post_photo(session, poster_to_use):
+    # Uploaded custom artwork remains untouched; default artwork is composed from TMDB.
+    if session.get("custom_poster"):
+        return poster_to_use
+    artwork = await create_tmdb_artwork(
+        session.get("movie_details"),
+        landscape=session.get("use_landscape", True),
+    )
+    return artwork or poster_to_use
+
+
 #code is created by @bharath_boy for public use so atleast don't remove credits
 async def update_post_preview(client: Client, session_id: int, chat_id: int, force_resend: bool = False):
     session = post_sessions.get(session_id)
@@ -247,7 +259,8 @@ async def update_post_preview(client: Client, session_id: int, chat_id: int, for
         if session["photo_mode"] and poster_to_use:
             if force_resend:
                 await client.delete_messages(chat_id, session["last_preview_message_id"])
-                sent_message = await client.send_photo(chat_id, photo=poster_to_use, caption=final_caption, reply_markup=keyboard, reply_to_message_id=session["original_message_id"])
+                photo = await _get_post_photo(session, poster_to_use)
+                sent_message = await client.send_photo(chat_id, photo=photo, caption=final_caption, reply_markup=keyboard, reply_to_message_id=session["original_message_id"])
                 session["last_preview_message_id"] = sent_message.id
             else:
                 await client.edit_message_caption(chat_id, session["last_preview_message_id"], caption=final_caption, reply_markup=keyboard)
@@ -601,8 +614,9 @@ async def finalize_and_post(client: Client, query: CallbackQuery, session_id: in
     mode = "Photo" if session["photo_mode"] and poster_to_use else "Text"
     try:
         if mode == "Photo":
+            photo = await _get_post_photo(session, poster_to_use)
             await client.send_photo(
-                chat_id=MOVIE_UPDATE_CHANNEL, photo=poster_to_use,
+                chat_id=MOVIE_UPDATE_CHANNEL, photo=photo,
                 caption=final_caption, reply_markup=final_keyboard
             )
         else:
