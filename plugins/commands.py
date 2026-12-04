@@ -41,16 +41,16 @@ async def _get_tmdb_file_cover(file_name):
     if cache_key in TMDB_FILE_COVER_CACHE:
         return TMDB_FILE_COVER_CACHE[cache_key]
 
-    query = re.sub(r"\\.(mkv|mp4|mov|avi|webm|m4v|mpg|mpeg)$", "", str(file_name), flags=re.IGNORECASE)
+    query = re.sub(r"\.(mkv|mp4|mov|avi|webm|m4v|mpg|mpeg)$", "", str(file_name), flags=re.IGNORECASE)
     query = re.sub(
-        r"(?i)\\b(480p|576p|720p|1080p|1440p|2160p|4k|8k|x264|x265|h264|h265|hevc|avc|web[- .]?dl|webrip|web[- .]?rip|bluray|blu[- .]?ray|brrip|hdr10?|dv|aac|dts|ddp?5?1|proper|repack)\\b.*$",
+        r"(?i)\b(480p|576p|720p|1080p|1440p|2160p|4k|8k|x264|x265|h264|h265|hevc|avc|web[- .]?dl|webrip|web[- .]?rip|bluray|blu[- .]?ray|brrip|hdr10?|dv|aac|dts|ddp?5?1|proper|repack)\b.*$",
         "",
         query,
     )
-    query = re.sub(r"(?i)\\bS\\d{1,2}E\\d{1,2}.*$", "", query)
-    query = re.sub(r"(?i)\\bseason\\s*\\d+.*$", "", query)
+    query = re.sub(r"(?i)\bS\d{1,2}E\d{1,2}.*$", "", query)
+    query = re.sub(r"(?i)\bseason\s*\d+.*$", "", query)
     query = re.sub(r"[._]+", " ", query)
-    query = re.sub(r"\\s+", " ", query).strip(" -_.")
+    query = re.sub(r"\s+", " ", query).strip(" -_.")
 
     poster = None
     if query:
@@ -66,7 +66,6 @@ async def _get_tmdb_file_cover(file_name):
     if len(TMDB_FILE_COVER_CACHE) > 500:
         TMDB_FILE_COVER_CACHE.pop(next(iter(TMDB_FILE_COVER_CACHE)))
     return poster
-
 
 
 @Client.on_message(filters.command("start") & filters.incoming)
