@@ -5,6 +5,7 @@ from io import BytesIO
 
 import aiohttp
 from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
+from info import UPDATE_CHNL_LNK
 
 logger = logging.getLogger(__name__)
 
@@ -244,6 +245,9 @@ async def create_tmdb_artwork(details, landscape=True, channel_handle=None):
     poster_url = details.get("poster_url") or details.get("poster")
     backdrop_url = details.get("backdrop_url") or details.get("backdrop")
     logo_url = details.get("logo_url") or details.get("logo")
+
+    if not channel_handle and UPDATE_CHNL_LNK and "t.me/" in UPDATE_CHNL_LNK:
+        channel_handle = "@" + UPDATE_CHNL_LNK.split("t.me/")[-1].strip("/@")
 
     timeout = aiohttp.ClientTimeout(total=20, connect=8)
     try:
