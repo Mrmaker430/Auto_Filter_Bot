@@ -1661,7 +1661,7 @@ async def auto_filter(client, msg, spoll=False):
                         photo = imdb.get('poster')
                     poster_url = photo
                     if TMDB_POSTER:
-                        photo = await create_tmdb_artwork(imdb, landscape=False) or poster_url
+                        photo = await create_tmdb_artwork(imdb, landscape=True) or poster_url
                     sent = await message.reply_photo(photo=photo, caption=cap, reply_markup=InlineKeyboardMarkup(btn), parse_mode=enums.ParseMode.HTML)
                     if m:
                         await m.delete()
