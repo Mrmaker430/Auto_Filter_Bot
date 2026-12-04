@@ -239,6 +239,20 @@ async def _fetch_tmdb_data(query: str, api_key=None):
     images_structured = _process_images(details.get('images', {}))
     images_structured['original_language'] = details.get('original_language')
 
+    # Prefer the official English TMDB logo, then a language-neutral/original logo.
+    logo_images = details.get('images', {}).get('logos', [])
+    original_language = details.get('original_language')
+    logo_images = sorted(
+        logo_images,
+        key=lambda item: (
+            0 if item.get('iso_639_1') == 'en' else
+            1 if item.get('iso_639_1') is None else
+            2 if item.get('iso_639_1') == original_language else 3
+        )
+    )
+    logo_path = next((item.get('file_path') for item in logo_images if item.get('file_path')), None)
+    logo_url = f"https://image.tmdb.org/t/p/w500{logo_path}" if logo_path else None
+
     output_data = {
         'query': query, 'media_type': media_type, 'media_id': media_id,
         'title': details.get('title') or details.get('name'),
@@ -267,6 +281,7 @@ async def _fetch_tmdb_data(query: str, api_key=None):
         'box_office': details.get('revenue') if details.get('revenue', 0) > 0 else "N/A",
         'distributors': _list_to_str_tmdb(details.get('production_companies', []), key='name'),
         'poster_url': f"{TMDB_IMAGE_BASE_URL}{details.get('poster_path')}" if details.get('poster_path') else None,
+        'logo_url': logo_url,
         'url': f"https://www.themoviedb.org/{media_type}/{details.get('id')}",
         'images': images_structured,
     }
@@ -428,6 +443,7 @@ async def get_movie_detailsx(query, id=False, file=None):
                 poster_url = posters[key][0]
                 break
     details['poster_url'] = poster_url.replace("/original/", "/w1280/") if poster_url else None
+    details['logo_url'] = data.get('logo_url')
 
     backdrops = data.get('images', {}).get('backdrops', {})
     original_language = data.get('images', {}).get('original_language')

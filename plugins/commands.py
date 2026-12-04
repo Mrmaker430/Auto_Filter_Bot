@@ -278,8 +278,15 @@ async def start(client, message):
             try:
                 btn = []
                 chat = grp_id
-                settings      = await get_settings(chat)
-                fsub_channels = list(dict.fromkeys((settings.get('fsub', []) if settings else [])+ AUTH_CHANNELS)) 
+                settings = await get_settings(chat)
+                configured_fsub = settings.get("fsub", []) if settings else []
+                if configured_fsub is None:
+                    configured_fsub = []
+                elif isinstance(configured_fsub, (str, int)):
+                    configured_fsub = [configured_fsub]
+                else:
+                    configured_fsub = list(configured_fsub)
+                fsub_channels = list(dict.fromkeys(configured_fsub + list(AUTH_CHANNELS)))
 
                 if fsub_channels and AUTH_REQ_CHANNELS:
                     res1, res2 = await asyncio.gather(
@@ -1523,3 +1530,54 @@ async def clean_groups_handler(client, message):
         except Exception as e:
             logger.error("Error in clean_groups loop: %s", e)
     await msg.edit(f'**Clean Groups Complete**\n\nTotal Processed: {processed}\nDeleted: {deleted_count}')
+
+class _StartMessageProxy:
+    """Expose a callback message as the original user's /start payload."""
+    def __init__(self, message, user, payload):
+        object.__setattr__(self, "_message", message)
+        object.__setattr__(self, "_user", user)
+        object.__setattr__(self, "_payload", payload)
+
+    @property
+    def command(self):
+        return ["start", self._payload]
+
+    @property
+    def from_user(self):
+        return self._user
+
+    def __getattr__(self, name):
+        return getattr(self._message, name)
+
+    def __setattr__(self, name, value):
+        if name in {"_message", "_user", "_payload"}:
+            object.__setattr__(self, name, value)
+        else:
+            setattr(self._message, name, value)
+
+
+@Client.on_callback_query(filters.regex(r"^checksub#"))
+async def check_force_subscription(client, query):
+    try:
+        _, prefix, payload = query.data.split("#", 2)
+        start_payload = f"{prefix}_{payload}"
+        user_id = query.from_user.id
+        for cache_key in list(temp.FSUB_CACHE.keys()):
+            if cache_key[0] == user_id:
+                temp.FSUB_CACHE.pop(cache_key, None)
+
+        await query.answer("Checking your channel membership…")
+        proxy = _StartMessageProxy(query.message, query.from_user, start_payload)
+        await start(client, proxy)
+
+        try:
+            await query.message.delete()
+        except Exception:
+            pass
+    except Exception as exc:
+        logger.exception("Force-sub recheck failed: %s", exc)
+        try:
+            await query.answer("Could not verify your membership. Please try again or contact an admin.", show_alert=True)
+        except Exception:
+            pass
+
