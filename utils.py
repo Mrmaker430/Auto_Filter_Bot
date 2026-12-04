@@ -422,7 +422,8 @@ async def get_posterx(query, bulk=False, id=False, file=None):
         'year': details.get('year'),
         'genres': list_to_str(details.get("genres")),
         'poster': details.get('poster_url'),
-        'backdrop' : details.get('backdrop_url'),
+        'backdrop': details.get('backdrop_url'),
+        'logo': details.get('logo_url'),
         'plot': plot,
         'rating': str(details.get("rating", "N/A")),
         'url': details.get('tmdb_url')
