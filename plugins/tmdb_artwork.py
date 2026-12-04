@@ -146,15 +146,15 @@ def _render(poster, backdrop, logo, details, channel_handle):
     rgb = ImageEnhance.Contrast(rgb).enhance(1.08)
     canvas = rgb.convert("RGBA")
 
-    # Cinematic gradients retain the original TMDB backdrop while keeping text legible.
+    # A soft left-side fade keeps the logo readable without creating a black
+    # band or a dark lower half; the TMDB backdrop remains visible edge to edge.
     overlay = Image.new("RGBA", CANVAS_SIZE, (0, 0, 0, 0))
     overlay_draw = ImageDraw.Draw(overlay)
-    for x in range(width):
-        alpha = min(238, int(218 * (1 - x / width) ** 0.78 + 28))
+    fade_width = int(width * 0.52)
+    for x in range(fade_width):
+        progress = 1 - (x / max(1, fade_width))
+        alpha = int(82 * (progress ** 1.65))
         overlay_draw.line((x, 0, x, height), fill=(5, 8, 14, alpha))
-    for y in range(height // 2, height):
-        alpha = int(175 * ((y - height // 2) / (height // 2)) ** 1.45)
-        overlay_draw.line((0, y, width, y), fill=(0, 0, 0, alpha))
     canvas = Image.alpha_composite(canvas, overlay)
 
     poster_x, poster_y = 76, 515
@@ -259,7 +259,7 @@ async def create_tmdb_artwork(details, landscape=True, channel_handle=None):
             )
         if backdrop is None:
             return None
-        # Keep the same reference composition for search previews and update posts.
+        # Cinematic artwork is reserved for movie/series update posts.
         return await asyncio.to_thread(
             _render, poster, backdrop, logo, details, channel_handle
         )

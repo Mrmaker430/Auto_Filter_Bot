@@ -24,12 +24,49 @@ from info import (
     LOG_CHANNEL, SHORTENER_API, SHORTENER_API2, SHORTENER_API3, SHORTENER_WEBSITE, SHORTENER_WEBSITE2, SHORTENER_WEBSITE3,
     TZ
 )
-from utils import get_settings, save_group_settings, is_subscribed, is_req_subscribed, get_size, get_shortlink, is_check_admin, temp, get_readable_time, get_time, generate_settings_text, clean_filename, get_random_mix_id
+from utils import get_settings, save_group_settings, is_subscribed, is_req_subscribed, get_size, get_shortlink, is_check_admin, temp, get_readable_time, get_time, generate_settings_text, clean_filename, get_random_mix_id, get_posterx
 
 logger = logging.getLogger(__name__)
 
 BATCH_FILES = {}
 REQUEST_INVITE_LINK_CACHE: dict[int, str] = {}
+
+TMDB_FILE_COVER_CACHE = {}
+
+async def _get_tmdb_file_cover(file_name):
+    """Resolve a movie/series filename to its normal portrait TMDB poster."""
+    if not file_name:
+        return None
+    cache_key = str(file_name).lower().strip()
+    if cache_key in TMDB_FILE_COVER_CACHE:
+        return TMDB_FILE_COVER_CACHE[cache_key]
+
+    query = re.sub(r"\.(mkv|mp4|mov|avi|webm|m4v|mpg|mpeg)$", "", str(file_name), flags=re.IGNORECASE)
+    query = re.sub(
+        r"(?i)\b(480p|576p|720p|1080p|1440p|2160p|4k|8k|x264|x265|h264|h265|hevc|avc|web[- .]?dl|webrip|web[- .]?rip|bluray|blu[- .]?ray|brrip|hdr10?|dv|aac|dts|ddp?5?1|proper|repack)\b.*$",
+        "",
+        query,
+    )
+    query = re.sub(r"(?i)\bS\d{1,2}E\d{1,2}.*$", "", query)
+    query = re.sub(r"(?i)\b(mkv|mp4|mov|avi|webm|m4v|mpg|mpeg)$", "", query)
+    query = re.sub(r"(?i)\bseason\s*\d+.*$", "", query)
+    query = re.sub(r"[._]+", " ", query)
+    query = re.sub(r"\s+", " ", query).strip(" -_.")
+
+    poster = None
+    if query:
+        try:
+            details = await get_posterx(query, file=file_name)
+            if details:
+                poster = details.get("poster")
+        except Exception as exc:
+            logger.warning("TMDB poster lookup failed for file '%s': %s", file_name, exc)
+
+    # Cache misses too, to avoid repeated TMDB lookups for the same file name.
+    TMDB_FILE_COVER_CACHE[cache_key] = poster
+    if len(TMDB_FILE_COVER_CACHE) > 500:
+        TMDB_FILE_COVER_CACHE.pop(next(iter(TMDB_FILE_COVER_CACHE)))
+    return poster
 
 
 @Client.on_message(filters.command("start") & filters.incoming)
@@ -397,7 +434,7 @@ async def start(client, message):
                             chat_id=message.from_user.id,
                             video=file_id,
                             caption=f_caption,
-                            video_cover=cover,
+                            video_cover=await _get_tmdb_file_cover(files1.file_name) or cover,
                             protect_content=settings.get('file_secure', PROTECT_CONTENT),
                             reply_markup=InlineKeyboardMarkup(btn)
                         )
@@ -440,7 +477,7 @@ async def start(client, message):
                     msg = await client.send_video(
                         chat_id=message.from_user.id,
                         video=file_id,
-                        video_cover=cover,
+                        video_cover=await _get_tmdb_file_cover(details[0].file_name) or cover,
                         protect_content=settings.get('file_secure', PROTECT_CONTENT),
                         reply_markup=InlineKeyboardMarkup(btn)
                     )
@@ -499,7 +536,7 @@ async def start(client, message):
                 chat_id=message.from_user.id,
                 video=file_id,
                 caption=f_caption,
-                video_cover=cover,
+                video_cover=await _get_tmdb_file_cover(files.file_name) or cover,
                 protect_content=settings.get('file_secure', PROTECT_CONTENT),
                 reply_markup=InlineKeyboardMarkup(btn)
             )
