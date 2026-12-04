@@ -150,10 +150,10 @@ def _render(poster, backdrop, logo, details, channel_handle):
     # band or a dark lower half; the TMDB backdrop remains visible edge to edge.
     overlay = Image.new("RGBA", CANVAS_SIZE, (0, 0, 0, 0))
     overlay_draw = ImageDraw.Draw(overlay)
-    fade_width = int(width * 0.62)
+    fade_width = int(width * 0.52)
     for x in range(fade_width):
         progress = 1 - (x / max(1, fade_width))
-        alpha = int(138 * (progress ** 1.55))
+        alpha = int(82 * (progress ** 1.65))
         overlay_draw.line((x, 0, x, height), fill=(5, 8, 14, alpha))
     canvas = Image.alpha_composite(canvas, overlay)
 
