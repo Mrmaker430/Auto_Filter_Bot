@@ -380,13 +380,13 @@ async def get_posterx(query, bulk=False, id=False, file=None):
     if not details or details.get("error"):
         return None
     
-    plot = ""
-    if not LONG_IMDB_DESCRIPTION:
-        plot = details.get('plot')
-        if plot and len(plot) > 0:
-            plot = plot[0]
-    else:
-        plot = details.get('plot outline')
+    plot = details.get('plot') or ""
+    if isinstance(plot, list):
+        plot = plot[0] if plot else ""
+    if not isinstance(plot, str):
+        plot = str(plot)
+    if len(plot) > 800:
+        plot = plot[:800] + "..."
     if plot and len(plot) > 800:
         plot = plot[0:800] + "..."
 
