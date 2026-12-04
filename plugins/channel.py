@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime
 from collections import defaultdict
 from plugins.Dreamxfutures.Imdbposter import get_movie_detailsx, fetch_image, get_movie_details
+from plugins.tmdb_artwork import create_tmdb_artwork
 from database.users_chats_db import db
 from pyrogram import Client, filters, enums
 from info import CHANNELS, MOVIE_UPDATE_CHANNEL, LINK_PREVIEW, ABOVE_PREVIEW, BAD_WORDS, LANDSCAPE_POSTER, TMDB_POSTER
@@ -325,7 +326,8 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
             "message_id": None,
             "is_photo": False,
             "error_tmdb": error_tmdb,
-            "is_backdrop": details.get("backdrop_url")
+            "is_backdrop": details.get("backdrop_url"),
+            "tmdb_artwork_details": details if TMDB_POSTER and not error_tmdb else None
         }
         try:
             await db.movie_updates.insert_one(movie_doc)
@@ -367,18 +369,52 @@ async def send_movie_update(client, base_name):
                     url=f"https://t.me/{temp.U_NAME}?start=getfile-{base_name.replace(' ', '-')}"
                 )
             ]])
-            size=(2560, 1440) if LANDSCAPE_POSTER and TMDB_POSTER and movie_doc.get("is_backdrop") and not movie_doc.get("error_tmdb") else (853, 1280)
-            if movie_doc.get("poster_url") and not LINK_PREVIEW:
-                resized_poster = await fetch_image(movie_doc["poster_url"], size)
-                if resized_poster:
-                    msg = await client.send_photo(
-                        chat_id=MOVIE_UPDATE_CHANNEL,
-                        photo=resized_poster,
-                        caption=text,
-                        reply_markup=buttons,
-                        parse_mode=enums.ParseMode.HTML
-                    )
-                    is_photo = True
+            # Automatic database updates must use the same cinematic TMDB composition
+            # as manual update posts. Keep the old poster/link-preview path as fallback.
+            artwork = None
+            if TMDB_POSTER and not movie_doc.get("error_tmdb"):
+                artwork_details = movie_doc.get("tmdb_artwork_details")
+                if not artwork_details:
+                    artwork_details = await get_movie_detailsx(base_name)
+                    if artwork_details:
+                        await db.movie_updates.update_one(
+                            {"_id": base_name},
+                            {"$set": {"tmdb_artwork_details": artwork_details}}
+                        )
+                if artwork_details:
+                    artwork = await create_tmdb_artwork(artwork_details)
+
+            if artwork:
+                msg = await client.send_photo(
+                    chat_id=MOVIE_UPDATE_CHANNEL,
+                    photo=artwork,
+                    caption=text,
+                    reply_markup=buttons,
+                    parse_mode=enums.ParseMode.HTML
+                )
+                is_photo = True
+            else:
+                size=(2560, 1440) if LANDSCAPE_POSTER and TMDB_POSTER and movie_doc.get("is_backdrop") and not movie_doc.get("error_tmdb") else (853, 1280)
+                if movie_doc.get("poster_url") and not LINK_PREVIEW:
+                    resized_poster = await fetch_image(movie_doc["poster_url"], size)
+                    if resized_poster:
+                        msg = await client.send_photo(
+                            chat_id=MOVIE_UPDATE_CHANNEL,
+                            photo=resized_poster,
+                            caption=text,
+                            reply_markup=buttons,
+                            parse_mode=enums.ParseMode.HTML
+                        )
+                        is_photo = True
+                    else:
+                        send_params = {
+                            "chat_id": MOVIE_UPDATE_CHANNEL,
+                            "text": text,
+                            "reply_markup": buttons,
+                            "parse_mode": enums.ParseMode.HTML
+                        }
+                        msg = await client.send_message(**send_params)
+                        is_photo = False
                 else:
                     send_params = {
                         "chat_id": MOVIE_UPDATE_CHANNEL,
@@ -386,21 +422,12 @@ async def send_movie_update(client, base_name):
                         "reply_markup": buttons,
                         "parse_mode": enums.ParseMode.HTML
                     }
+                    if movie_doc.get("poster_url") and LINK_PREVIEW:
+                        send_params["link_preview_options"] = LinkPreviewOptions(is_disabled=False, show_above_text=ABOVE_PREVIEW)
+                    else:
+                        send_params["link_preview_options"] = LinkPreviewOptions(is_disabled=not LINK_PREVIEW)
                     msg = await client.send_message(**send_params)
                     is_photo = False
-            else:
-                send_params = {
-                    "chat_id": MOVIE_UPDATE_CHANNEL,
-                    "text": text,
-                    "reply_markup": buttons,
-                    "parse_mode": enums.ParseMode.HTML
-                }
-                if movie_doc.get("poster_url") and LINK_PREVIEW:
-                    send_params["link_preview_options"] = LinkPreviewOptions(is_disabled=False, show_above_text=ABOVE_PREVIEW)
-                else:
-                    send_params["link_preview_options"] = LinkPreviewOptions(is_disabled=not LINK_PREVIEW)
-                msg = await client.send_message(**send_params)
-                is_photo = False
 
             await db.movie_updates.update_one(
                 {"_id": base_name},
