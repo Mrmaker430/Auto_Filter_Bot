@@ -6,6 +6,7 @@ import random
 import asyncio
 import string
 import sys
+from io import BytesIO
 from .pmfilter import auto_filter 
 from Script import script
 from datetime import datetime, timedelta
@@ -24,7 +25,9 @@ from info import (
     LOG_CHANNEL, SHORTENER_API, SHORTENER_API2, SHORTENER_API3, SHORTENER_WEBSITE, SHORTENER_WEBSITE2, SHORTENER_WEBSITE3,
     TZ
 )
-from utils import get_settings, save_group_settings, is_subscribed, is_req_subscribed, get_size, get_shortlink, is_check_admin, temp, get_readable_time, get_time, generate_settings_text, clean_filename, get_random_mix_id, get_posterx
+from utils import get_settings, save_group_settings, is_subscribed, is_req_subscribed, get_size, get_shortlink, is_check_admin, temp, get_readable_time, get_time, generate_settings_text, clean_filename, get_random_mix_id
+from plugins.Dreamxfutures.Imdbposter import get_movie_detailsx
+from plugins.tmdb_artwork import create_tmdb_artwork
 
 logger = logging.getLogger(__name__)
 
@@ -34,39 +37,48 @@ REQUEST_INVITE_LINK_CACHE: dict[int, str] = {}
 TMDB_FILE_COVER_CACHE = {}
 
 async def _get_tmdb_file_cover(file_name):
-    """Resolve a movie/series filename to its normal portrait TMDB poster."""
+    """Build and return the cinematic TMDB composite as the Telegram video cover."""
     if not file_name:
         return None
     cache_key = str(file_name).lower().strip()
     if cache_key in TMDB_FILE_COVER_CACHE:
-        return TMDB_FILE_COVER_CACHE[cache_key]
+        cached = TMDB_FILE_COVER_CACHE[cache_key]
+        if not cached:
+            return None
+        cover = BytesIO(cached)
+        cover.name = "tmdb-cinematic-file-cover.jpg"
+        return cover
 
     query = re.sub(r"\.(mkv|mp4|mov|avi|webm|m4v|mpg|mpeg)$", "", str(file_name), flags=re.IGNORECASE)
+    query = re.sub(r"(?i)\bS\d{1,2}E\d{1,2}.*$", "", query)
+    query = re.sub(r"(?i)\bseason\s*\d+.*$", "", query)
     query = re.sub(
         r"(?i)\b(480p|576p|720p|1080p|1440p|2160p|4k|8k|x264|x265|h264|h265|hevc|avc|web[- .]?dl|webrip|web[- .]?rip|bluray|blu[- .]?ray|brrip|hdr10?|dv|aac|dts|ddp?5?1|proper|repack)\b.*$",
         "",
         query,
     )
-    query = re.sub(r"(?i)\bS\d{1,2}E\d{1,2}.*$", "", query)
-    query = re.sub(r"(?i)\b(mkv|mp4|mov|avi|webm|m4v|mpg|mpeg)$", "", query)
-    query = re.sub(r"(?i)\bseason\s*\d+.*$", "", query)
     query = re.sub(r"[._]+", " ", query)
     query = re.sub(r"\s+", " ", query).strip(" -_.")
 
-    poster = None
+    cover_bytes = None
     if query:
         try:
-            details = await get_posterx(query, file=file_name)
-            if details:
-                poster = details.get("poster")
+            details = await get_movie_detailsx(query)
+            artwork = await create_tmdb_artwork(details) if details else None
+            if artwork:
+                cover_bytes = artwork.getvalue()
         except Exception as exc:
-            logger.warning("TMDB poster lookup failed for file '%s': %s", file_name, exc)
+            logger.warning("TMDB cinematic cover generation failed for '%s': %s", file_name, exc)
 
-    # Cache misses too, to avoid repeated TMDB lookups for the same file name.
-    TMDB_FILE_COVER_CACHE[cache_key] = poster
-    if len(TMDB_FILE_COVER_CACHE) > 500:
+    # Cache bytes, not a consumed BytesIO object, so each Telegram send gets a fresh stream.
+    TMDB_FILE_COVER_CACHE[cache_key] = cover_bytes
+    if len(TMDB_FILE_COVER_CACHE) > 100:
         TMDB_FILE_COVER_CACHE.pop(next(iter(TMDB_FILE_COVER_CACHE)))
-    return poster
+    if not cover_bytes:
+        return None
+    cover = BytesIO(cover_bytes)
+    cover.name = "tmdb-cinematic-file-cover.jpg"
+    return cover
 
 
 @Client.on_message(filters.command("start") & filters.incoming)

@@ -257,10 +257,17 @@ async def update_post_preview(client: Client, session_id: int, chat_id: int, for
 
     try:
         if session["photo_mode"] and poster_to_use:
-            if force_resend:
-                await client.delete_messages(chat_id, session["last_preview_message_id"])
+            if is_new or force_resend:
+                try:
+                    await client.delete_messages(chat_id, session["last_preview_message_id"])
+                except Exception:
+                    pass
                 photo = await _get_post_photo(session, poster_to_use)
-                sent_message = await client.send_photo(chat_id, photo=photo, caption=final_caption, reply_markup=keyboard, reply_to_message_id=session["original_message_id"])
+                sent_message = await client.send_photo(
+                    chat_id, photo=photo, caption=final_caption,
+                    reply_markup=keyboard,
+                    reply_to_message_id=session["original_message_id"]
+                )
                 session["last_preview_message_id"] = sent_message.id
             else:
                 await client.edit_message_caption(chat_id, session["last_preview_message_id"], caption=final_caption, reply_markup=keyboard)
