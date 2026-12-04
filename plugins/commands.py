@@ -48,6 +48,7 @@ async def _get_tmdb_file_cover(file_name):
         query,
     )
     query = re.sub(r"(?i)\bS\d{1,2}E\d{1,2}.*$", "", query)
+    query = re.sub(r"(?i)\b(mkv|mp4|mov|avi|webm|m4v|mpg|mpeg)$", "", query)
     query = re.sub(r"(?i)\bseason\s*\d+.*$", "", query)
     query = re.sub(r"[._]+", " ", query)
     query = re.sub(r"\s+", " ", query).strip(" -_.")
